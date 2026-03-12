@@ -650,6 +650,30 @@ class CropProcessor:
                 logger.error(f"Error processing crop {crop_index}: {e}")
                 return None
         
+        if max_workers <= 1:
+            logger.info(f"Processing {len(detections)} crops sequentially (max_workers=1)")
+            for i, det in enumerate(detections):
+                try:
+                    result = process_single_crop(i, det)
+                    if result:
+                        results.append(result)
+                        
+                        # Filter high confidence
+                        if result['is_high_confidence']:
+                            high_confidence_results.append(result)
+                            sku = result.get('sku_match', {}).get('matched_sku', 'UNKNOWN')
+                            conf = result['confidence_combined']
+                            logger.info(f"[OK] Crop {i}: {sku} (confidence: {conf:.1%})")
+                        else:
+                            sku = result.get('sku_match', {}).get('matched_sku', 'NO_MATCH')
+                            conf = result['confidence_combined']
+                            logger.info(f"[LOW] Crop {i}: {sku} (confidence: {conf:.1%} < {confidence_threshold:.1%})")
+                except Exception as e:
+                    logger.error(f"Error processing crop {i}: {e}")
+            
+            logger.info(f"High-confidence results: {len(high_confidence_results)}/{len(detections)}")
+            return high_confidence_results
+        
         # Process crops in parallel
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             # Submit all tasks

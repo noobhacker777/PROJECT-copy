@@ -4262,12 +4262,29 @@ def detect_crops():
         # Get minimum SKU similarity threshold (default: 0.40 = 40%)
         min_similarity = float(request.args.get('min_similarity', '0.40'))
         
+        # CPU FAISS should process crops sequentially (no parallel threads)
+        faiss_gpu_available = False
+        try:
+            import faiss
+            get_num_gpus = getattr(faiss, "get_num_gpus", None)
+            if callable(get_num_gpus) and get_num_gpus() > 0:
+                faiss_gpu_available = True
+        except Exception:
+            faiss_gpu_available = False
+
+        max_workers = 4
+        if not faiss_gpu_available:
+            max_workers = 1
+            print("[CROP-PROCESSOR] CPU FAISS detected - processing crops sequentially.")
+        else:
+            print("[CROP-PROCESSOR] GPU FAISS detected - processing crops in parallel.")
+
         # Process crops in parallel and return HIGH CONFIDENCE results only
         high_confidence_results = processor.process_crops_parallel(
             image,
             detections,
             sku_embeddings,
-            max_workers=4,  # 4 parallel workers
+            max_workers=max_workers,
             confidence_threshold=confidence_threshold
         )
         
